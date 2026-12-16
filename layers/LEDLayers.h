@@ -73,6 +73,7 @@ class LEDLayers : public LEDEffect,
 
     void update_map_backlight( Packet packet );
     void update_map_underglow( Packet packet );
+    void send_map_backlight_layer( uint8_t layer_id, const uint8_t * p_colormap );
 
     /* LED Layers activation */
     void active_layer_id_set( kbdapi_led_layer_id_t layer_id );

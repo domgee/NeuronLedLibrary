@@ -28,6 +28,7 @@
 
 #include "kbd_if.h"
 #include "LEDEffect.h"
+#include "LEDEffect-BatteryPercent-Defy.h"
 #include "LEDEffect-Custom-Defy.h"
 #include "LEDLayers.h"
 #include "LEDPalette.h"
@@ -102,8 +103,16 @@ class LEDManager {
     void led_effect_reset_prio( void );
     void led_effect_refresh( void );
 
+    bool_t led_effect_prio_active( void );
+    bool_t led_effect_prio_is( LEDEffect::led_effect_type_t effect_type );
+
     void led_effect_custom_toggle( uint8_t slot, const led_custom_t & settings );
     void led_effect_custom_table_changed( void );
+
+    bool_t led_effect_battery_percent_show( uint8_t percent, const led_battery_percent_t & view );
+    bool_t led_effect_battery_percent_redraw( uint8_t percent, const led_battery_percent_t & view );
+    void led_effect_battery_percent_hide( void );
+    bool_t led_effect_battery_percent_active( void );
 
     void run( void );
 

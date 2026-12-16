@@ -26,6 +26,7 @@
 #include "kbd_if_manager.h"
 #include "LEDManager.h"
 
+#include "LEDEffect-BatteryPercent-Defy.h"
 #include "LEDEffect-BatteryStatus-Defy.h"
 #include "LEDEffect-Bluetooth-Pairing-Defy.h"
 #include "LEDEffect-Custom-Defy.h"
@@ -115,6 +116,8 @@ result_t LEDManager::palette_init( const LEDManager_init_config_t & config )
 
     result = p_LEDPalette->init();
     EXIT_IF_ERR( result, "p_LEDPalette->init failed" );
+
+    LEDBatteryPercentEffect.init( p_LEDPalette );
 
 _EXIT:
     return result;
@@ -387,14 +390,22 @@ void LEDManager::led_effect_set_type( LEDEffect::led_effect_type_t effect_type, 
 {
     LEDEffect * p_led_effect;
 
-    /* Check if there is a priority LED effect already active */
-    if( p_LEDEffect_prio != nullptr )
-    {
-        return;
-    }
-
     /* Search the led effect by type */
     p_led_effect = led_effect_search_type( effect_type );
+
+    /* Check if there is a priority LED effect already active. A valid priority request preempts the battery percentage */
+    if( p_LEDEffect_prio != nullptr )
+    {
+        if( prio == false || p_LEDEffect_prio != &LEDBatteryPercentEffect || p_led_effect == nullptr )
+        {
+            return;
+        }
+
+        /* Put back the borrowed palette color and layer slot before the new priority effect sends its mode */
+        LEDBatteryPercentEffect.restore();
+        p_LEDEffect_prio = nullptr;
+    }
+
     if( p_led_effect == nullptr )
     {
         ASSERT_DYGMA( false, "Invalid LED effect type detected" );
@@ -485,9 +496,24 @@ void LEDManager::led_effect_set_prio( LEDEffect::led_effect_type_t effect_type )
 
 void LEDManager::led_effect_reset_prio( void )
 {
+    if( p_LEDEffect_prio == &LEDBatteryPercentEffect )
+    {
+        LEDBatteryPercentEffect.restore();
+    }
+
     p_LEDEffect_prio = nullptr;
 
     led_effect_activate();
+}
+
+bool_t LEDManager::led_effect_prio_active( void )
+{
+    return ( p_LEDEffect_prio != nullptr );
+}
+
+bool_t LEDManager::led_effect_prio_is( LEDEffect::led_effect_type_t effect_type )
+{
+    return ( p_LEDEffect_prio != nullptr && p_LEDEffect_prio->type_get() == effect_type );
 }
 
 LEDEffect::led_effect_type_t LEDManager::led_effect_get_active_type( void )
@@ -600,6 +626,88 @@ void LEDManager::led_effect_custom_table_changed( void )
     {
         led_effect_activate();
     }
+}
+
+bool_t LEDManager::led_effect_battery_percent_show( uint8_t percent, const led_battery_percent_t & view )
+{
+    if( p_LEDEffect_prio != nullptr && p_LEDEffect_prio != &LEDBatteryPercentEffect )
+    {
+        return false;
+    }
+
+    if( Communications.is_host_connected() == false )
+    {
+        return false;
+    }
+
+    /* Leave LEDs off that the user or the host turned off, and the keyscanner asleep */
+    if( idleleds_state == IDLELEDS_STATE_OFF_FORCED || idleleds_state == IDLELEDS_STATE_TRUE_SLEEP )
+    {
+        return false;
+    }
+
+    /* Wake like any other key press, since this key is consumed before the keyboard interface */
+    if( idleleds_state == IDLELEDS_STATE_OFF )
+    {
+        leds_enable();
+    }
+
+    idleleds_reset_timer();
+
+    if( leds_enabled_flag == false )
+    {
+        return false;
+    }
+
+    LEDBatteryPercentEffect.set( percent, view );
+    p_LEDEffect_prio = &LEDBatteryPercentEffect;
+
+    led_effect_activate();
+
+    return true;
+}
+
+bool_t LEDManager::led_effect_battery_percent_redraw( uint8_t percent, const led_battery_percent_t & view )
+{
+    if( p_LEDEffect_prio != &LEDBatteryPercentEffect )
+    {
+        return false;
+    }
+
+    if( Communications.is_host_connected() == false )
+    {
+        return false;
+    }
+
+    LEDBatteryPercentEffect.set( percent, view );
+
+    led_effect_activate();
+
+    return true;
+}
+
+void LEDManager::led_effect_battery_percent_hide( void )
+{
+    /* Do nothing after a preemption, which already restored the keyscanner */
+    if( LEDBatteryPercentEffect.overlay_sent() == false )
+    {
+        return;
+    }
+
+    LEDBatteryPercentEffect.restore();
+
+    if( p_LEDEffect_prio == &LEDBatteryPercentEffect )
+    {
+        p_LEDEffect_prio = nullptr;
+    }
+
+    /* Activate the effect underneath, which keeps a custom slot effect */
+    led_effect_activate();
+}
+
+bool_t LEDManager::led_effect_battery_percent_active( void )
+{
+    return ( p_LEDEffect_prio == &LEDBatteryPercentEffect );
 }
 
 /****************************************************/

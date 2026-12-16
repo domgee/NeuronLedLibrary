@@ -46,6 +46,7 @@ class LEDEffect
         LED_EFFECT_TYPE_BLUETOOTH_PAIRING,
 
         LED_EFFECT_TYPE_CUSTOM,         /* Custom effect slot. In neither effect list, so layer changes and led.mode do not select it */
+        LED_EFFECT_TYPE_BATTERY_PERCENT,    /* Battery percentage display. Only set as priority by pointer, in neither effect list */
     } led_effect_type_t;
 
     /* Constructor */

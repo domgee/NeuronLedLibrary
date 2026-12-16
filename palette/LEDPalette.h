@@ -43,6 +43,9 @@ class LEDPalette
     /* Updating the palette in the system  */
     void update_palette_piece( Packet &packet, uint8_t color_id, uint8_t color_cnt );
     void update_palette( Packet &packet );
+    void send_color_black( Packet &packet, uint8_t color_id );
+
+    bool_t color_is_black( uint8_t color_id );
 
   protected:
     static constexpr uint8_t color_size_max = 4;          /* Maximum size of color currently supported */

@@ -181,6 +181,19 @@ void LEDLayers::update_map_underglow( Packet packet )
     }
 }
 
+void LEDLayers::send_map_backlight_layer( uint8_t layer_id, const uint8_t * p_colormap )
+{
+    Packet packet{};
+    packet.header.device = kaleidoscope::Runtime.device().keyScanner().leftHandDevice();
+
+    LEDDevice * p_LEDDevice = led_device_bl_get( packet.header.device );
+
+    if( p_LEDDevice != nullptr )
+    {
+        p_LEDDevice->update_map_layer( packet, layer_id, p_colormap );
+    }
+}
+
 /***********************************/
 /*           LED Layers            */
 /***********************************/

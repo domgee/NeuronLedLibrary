@@ -66,68 +66,74 @@ void LEDDeviceRemote::init( uint16_t ledmap_pos )
 void LEDDeviceRemote::update_map( Packet packet )
 {
     uint8_t layer_id;
-    uint16_t led_id;
-    bool_t message_color_first;
     LEDLayers::LEDLayers_layer_colormap_t * p_layer_colormap;
-    layer_message_t * p_layer_message;
-
-    // Maximum LEDs that fit in one packet: (MAX_DATA_SIZE - 1) * 2
-    // MAX_DATA_SIZE = 28, so max = (28 - 1) * 2 = 54 LEDs
-    const uint16_t MAX_LEDS_PER_PACKET = (sizeof(packet.data) - 1) * 2;
 
     for ( layer_id = 0; layer_id < LEDLayers.layers_count_get(); layer_id++ )
     {
         p_layer_colormap = LEDLayers.layer_colormap_get( layer_id );
         ASSERT_DYGMA( ( (ledmap_pos + led_count) <= p_layer_colormap->size() ), "Current led device map exceeds the full layer colormap space" );
 
-        uint16_t leds_sent = 0;
+        update_map_layer( packet, layer_id, p_layer_colormap->data() );
+    }
+}
+
+void LEDDeviceRemote::update_map_layer( Packet & packet, uint8_t layer_id, const uint8_t * p_colormap )
+{
+    uint16_t led_id;
+    bool_t message_color_first;
+    layer_message_t * p_layer_message;
+
+    // Maximum LEDs that fit in one packet: (MAX_DATA_SIZE - 1) * 2
+    // MAX_DATA_SIZE = 28, so max = (28 - 1) * 2 = 54 LEDs
+    const uint16_t MAX_LEDS_PER_PACKET = (sizeof(packet.data) - 1) * 2;
+
+    uint16_t leds_sent = 0;
+    
+    while (leds_sent < led_count)
+    {
+        uint16_t leds_in_this_packet = (led_count - leds_sent > MAX_LEDS_PER_PACKET) ? MAX_LEDS_PER_PACKET : (led_count - leds_sent);
+        uint16_t this_message_size = (leds_in_this_packet / 2) + (leds_in_this_packet % 2);
         
-        while (leds_sent < led_count)
+        // Preserve device before clearing header
+        Communications_protocol::Devices target_device = packet.header.device;
+        
+        // Clear the entire header to avoid residual state from previous packets
+        memset(&packet.header, 0, sizeof(packet.header));
+        
+        // Restore device to ensure packet is routed to correct side
+        packet.header.device = target_device;
+        packet.header.command = message_command;
+        
+        // Write directly to bit fields to avoid compiler reinterpretation issues
+        uint8_t size_value = 1 + this_message_size;
+        
+        // Write directly to the bit fields instead of raw byte
+        packet.header.size = size_value;
+
+        p_layer_message = (layer_message_t *)&packet.data[0];
+        p_layer_message->layer_id = layer_id;
+
+        message_color_first = true;
+
+        for( led_id = 0; led_id < leds_in_this_packet; led_id++ )
         {
-            uint16_t leds_in_this_packet = (led_count - leds_sent > MAX_LEDS_PER_PACKET) ? MAX_LEDS_PER_PACKET : (led_count - leds_sent);
-            uint16_t this_message_size = (leds_in_this_packet / 2) + (leds_in_this_packet % 2);
-            
-            // Preserve device before clearing header
-            Communications_protocol::Devices target_device = packet.header.device;
-            
-            // Clear the entire header to avoid residual state from previous packets
-            memset(&packet.header, 0, sizeof(packet.header));
-            
-            // Restore device to ensure packet is routed to correct side
-            packet.header.device = target_device;
-            packet.header.command = message_command;
-            
-            // Write directly to bit fields to avoid compiler reinterpretation issues
-            uint8_t size_value = 1 + this_message_size;
-            
-            // Write directly to the bit fields instead of raw byte
-            packet.header.size = size_value;
+            uint16_t message_colors_id = ( led_id >> 1 );
+            uint16_t global_led_id = leds_sent + led_id;
 
-            p_layer_message = (layer_message_t *)&packet.data[0];
-            p_layer_message->layer_id = layer_id;
-
-            message_color_first = true;
-
-            for( led_id = 0; led_id < leds_in_this_packet; led_id++ )
+            if( message_color_first == true )
             {
-                uint16_t message_colors_id = ( led_id >> 1 );
-                uint16_t global_led_id = leds_sent + led_id;
-
-                if( message_color_first == true )
-                {
-                    p_layer_message->colors[message_colors_id].first = p_layer_colormap->data()[ ledmap_pos + global_led_id ];
-                    message_color_first = false;
-                }
-                else
-                {
-                    p_layer_message->colors[message_colors_id].second = p_layer_colormap->data()[ ledmap_pos + global_led_id ];
-                    message_color_first = true;
-                }
+                p_layer_message->colors[message_colors_id].first = p_colormap[ ledmap_pos + global_led_id ];
+                message_color_first = false;
             }
-
-            Communications.sendPacket( packet );
-            
-            leds_sent += leds_in_this_packet;
+            else
+            {
+                p_layer_message->colors[message_colors_id].second = p_colormap[ ledmap_pos + global_led_id ];
+                message_color_first = true;
+            }
         }
+
+        Communications.sendPacket( packet );
+        
+        leds_sent += leds_in_this_packet;
     }
 }

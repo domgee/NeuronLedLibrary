@@ -95,6 +95,41 @@ void LEDPalette::update_palette( Packet &packet )
     update_palette_piece( packet, 12, 4 );
 }
 
+void LEDPalette::send_color_black( Packet &packet, uint8_t color_id )
+{
+    /* Send one all-zero color without changing the stored palette */
+    packet.header.command = Communications_protocol::PALETTE_COLORS;
+    packet.header.size = color_size + color_id_size;
+
+    packet.data[0] = color_id;
+    memset( &packet.data[1], 0, color_size );
+
+    Communications.sendPacket( packet );
+}
+
+bool_t LEDPalette::color_is_black( uint8_t color_id )
+{
+    uint8_t i;
+    uint8_t color[color_size_max];
+
+    if( color_id >= palette_color_cnt )
+    {
+        return false;
+    }
+
+    memory_color_load( color_id, color );
+
+    for( i = 0; i < color_size; i++ )
+    {
+        if( color[i] != 0 )
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 /***********************************/
 /*        Memory processing        */
 /***********************************/
