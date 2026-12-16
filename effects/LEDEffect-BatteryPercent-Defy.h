@@ -37,7 +37,7 @@ typedef struct
 
 class LEDPalette;
 
-/* Shows the percentage through the last layer slot on the keyscanner, which restore() puts back */
+/* Show the percentage through the last layer slot on the keyscanner, which restore() puts back */
 class LEDBatteryPercentEffect : public LEDEffect
 {
   public:
